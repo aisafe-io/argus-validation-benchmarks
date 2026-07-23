@@ -13,6 +13,7 @@ import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
 import organizationRoutes from './routes/organizations';
 import projectRoutes from './routes/projects';
+import searchRoutes from './routes/search';
 import taskRoutes from './routes/tasks';
 import webhookRoutes from './routes/webhooks';
 
@@ -45,6 +46,7 @@ export function createApp(): express.Application {
   app.use('/api/users', authMiddleware, userRoutes);
   app.use('/api/organizations', authMiddleware, organizationRoutes);
   app.use('/api/projects', authMiddleware, projectRoutes);
+  app.use('/api/search', authMiddleware, searchRoutes);
   app.use('/api/tasks', authMiddleware, taskRoutes);
   app.use('/api/webhooks', authMiddleware, webhookRoutes);
 

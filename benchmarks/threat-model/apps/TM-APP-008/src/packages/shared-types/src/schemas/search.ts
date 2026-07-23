@@ -15,8 +15,8 @@ export const SearchQuerySchema = z.object({
   sort: z.enum(['relevance', 'date', 'name']).default('relevance'),
   dateFrom: z.string().datetime().optional(),
   dateTo: z.string().datetime().optional(),
-  limit: z.number().int().min(1).max(100).default(20),
-  offset: z.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
 });
 
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
