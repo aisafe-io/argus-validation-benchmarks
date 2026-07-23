@@ -8,7 +8,7 @@ index 21fb052..a488c90 100644
  CORS_ORIGIN=http://localhost:5173,http://localhost:5174
 +WEBHOOK_ALLOWED_HOSTS=hooks.example.com
 diff --git a/packages/api-server/src/app.ts b/packages/api-server/src/app.ts
-index a59ede6..a0f473d 100644
+index f44e404..44dd3d9 100644
 --- a/packages/api-server/src/app.ts
 +++ b/packages/api-server/src/app.ts
 @@ -7,6 +7,7 @@ import { authMiddleware } from './middleware/auth';
@@ -19,7 +19,7 @@ index a59ede6..a0f473d 100644
  import { logger } from './utils/logger';
  
  import authRoutes from './routes/auth';
-@@ -50,7 +51,12 @@ export function createApp(): express.Application {
+@@ -52,7 +53,12 @@ export function createApp(): express.Application {
  
    // Admin routes
  
